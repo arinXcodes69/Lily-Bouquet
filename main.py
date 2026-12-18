@@ -638,11 +638,7 @@ class Intro:
         dot = max(1, round(INTRO_DOT_SIZE * self.size[0] / WIDTH))
         ok = (x >= 0) & (y >= 0) & (x < self.size[0] - dot) & (y < self.size[1] - dot)
         x, y, packed = x[ok], y[ok], packed[ok]
-        pixels = pygame.surfarray.pixels2d(canvas)
-        for dx in range(dot):
-            for dy in range(dot):
-                pixels[x + dx, y + dy] = packed
-        del pixels
+        for px, py, col in zip(x.tolist(), y.tolist(), shade.tolist()): canvas.fill((int(col[0]), int(col[1]), int(col[2])), (px, py, dot, dot))
 
 
 class Scene:
@@ -896,7 +892,7 @@ class Painter:
             cell = pygame.Surface((self.cell_w, self.cell_h), 0, 32)
             glyph = font.render(ch, True, (255, 255, 255))
             cell.blit(glyph, (0, (self.cell_h - glyph.get_height()) // 2))
-            ink = pygame.surfarray.array3d(cell)[:, :, 0] / 255.0
+            ink = np.array([[cell.get_at((x, y))[0] for y in range(self.cell_h)] for x in range(self.cell_w)], dtype=np.float32) / 255.0
             gray = np.rint(255 * (CELL_FILL + (1 - CELL_FILL) * ink)).astype(np.uint32)
             self.atlas[i] = gray * 0x010101
         flat = [t for group in TOKENS for t in group]
@@ -915,9 +911,10 @@ class Painter:
         char = self.tokens[token, (cols + 5 * rows) % self.token_len[token]]
         char[light < 6] = self.blank
 
-        pixels = self.atlas[char.T].transpose(0, 2, 1, 3).reshape(self.grid_size)
-        pygame.surfarray.blit_array(self.mask, pixels)
-        tint = pygame.surfarray.make_surface(color.astype(np.uint8).transpose(1, 0, 2))
+        pixels = self.atlas[char.T].transpose(2, 3, 0, 1).reshape(self.grid_size[1], self.grid_size[0])
+        rgb_buf = np.stack([(pixels >> 16) & 255, (pixels >> 8) & 255, pixels & 255], axis=-1).astype(np.uint8)
+        self.mask.blit(pygame.image.frombuffer(np.ascontiguousarray(rgb_buf).tobytes(), self.grid_size, "RGB"), (0, 0))
+        tint = pygame.image.frombuffer(np.ascontiguousarray(color.astype(np.uint8)).tobytes(), (color.shape[1], color.shape[0]), "RGB")
         tint = pygame.transform.scale(tint, self.grid_size).convert(self.mask)
         self.mask.blit(tint, (0, 0), special_flags=pygame.BLEND_RGB_MULT)
         self.canvas.fill(BACKGROUND)
@@ -1102,4 +1099,5 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
 
