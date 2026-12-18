@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import asyncio
 import math
 import os
 import time
@@ -10,8 +11,7 @@ from pathlib import Path
 import numpy as np
 import pygame
 
-
-WIDTH, HEIGHT = 480, 854
+WIDTH, HEIGHT = 540, 960
 VIDEO_SCALE = 1.0
 FPS = 30
 VIDEO_FOLDER = "video"
@@ -22,8 +22,8 @@ SEED = 4
 
 INTRO_SECONDS = 4.0
 INTRO_FLIGHT = 0.22
-INTRO_DOTS = 5000
-INTRO_DOT_SIZE = 2.6
+INTRO_DOTS = 8000
+INTRO_DOT_SIZE = 2.0
 INTRO_TURNS = 1.3
 INTRO_GLOW = 0.14
 BLOOM_START, BLOOM_END = 0.52, 1.0
@@ -96,6 +96,7 @@ TOKENS = (
 TAU = math.tau
 WORKERS = 1
 POINTS_PER_WORKER = 30000
+
 PAPER_GRAIN = 1.5
 GOLDEN = math.pi * (3.0 - math.sqrt(5.0))
 DOME_CENTER = np.array([0.0, -0.45, 0.0])
@@ -638,7 +639,11 @@ class Intro:
         dot = max(1, round(INTRO_DOT_SIZE * self.size[0] / WIDTH))
         ok = (x >= 0) & (y >= 0) & (x < self.size[0] - dot) & (y < self.size[1] - dot)
         x, y, packed = x[ok], y[ok], packed[ok]
-        for px, py, col in zip(x.tolist(), y.tolist(), shade.tolist()): canvas.fill((int(col[0]), int(col[1]), int(col[2])), (px, py, dot, dot))
+        pixels = pygame.surfarray.pixels2d(canvas)
+        for dx in range(dot):
+            for dy in range(dot):
+                pixels[x + dx, y + dy] = packed
+        del pixels
 
 
 class Scene:
@@ -795,8 +800,13 @@ class Scene:
             part = ids < self.bouquet
             fresh[part] = np.exp(-age[ids[part]] / INTRO_GLOW)
             shade = mix(shade, rgb((255, 244, 248)), 0.7 * fresh)
-        count = np.maximum(np.bincount(cell, minlength=total), 1)
-        color = np.stack([np.bincount(cell, shade[:, k], minlength=total) / count for k in range(3)], axis=1)
+            cell = cell.astype(np.intp)
+            count = np.maximum(np.bincount(cell, minlength=total), 1)
+            color = np.stack([np.bincount(cell, shade[:, k], minlength=total) / count for k in range(3)], axis=1)
+
+            count = np.maximum(np.bincount(cell, minlength=total), 1)
+            color = np.stack([np.bincount(cell, shade[:, k], minlength=total) / count for k in range(3)], axis=1)
+
         sparkle = np.zeros(total)
         np.maximum.at(sparkle, cell[glint > 0.2], glint[glint > 0.2])
         material = np.zeros(total, np.int64)
@@ -892,7 +902,7 @@ class Painter:
             cell = pygame.Surface((self.cell_w, self.cell_h), 0, 32)
             glyph = font.render(ch, True, (255, 255, 255))
             cell.blit(glyph, (0, (self.cell_h - glyph.get_height()) // 2))
-            ink = np.array([[cell.get_at((x, y))[0] for y in range(self.cell_h)] for x in range(self.cell_w)], dtype=np.float32) / 255.0
+            ink = pygame.surfarray.array3d(cell)[:, :, 0] / 255.0
             gray = np.rint(255 * (CELL_FILL + (1 - CELL_FILL) * ink)).astype(np.uint32)
             self.atlas[i] = gray * 0x010101
         flat = [t for group in TOKENS for t in group]
@@ -911,10 +921,9 @@ class Painter:
         char = self.tokens[token, (cols + 5 * rows) % self.token_len[token]]
         char[light < 6] = self.blank
 
-        pixels = self.atlas[char.T].transpose(2, 3, 0, 1).reshape(self.grid_size[1], self.grid_size[0])
-        rgb_buf = np.stack([(pixels >> 16) & 255, (pixels >> 8) & 255, pixels & 255], axis=-1).astype(np.uint8)
-        self.mask.blit(pygame.image.frombuffer(np.ascontiguousarray(rgb_buf).tobytes(), self.grid_size, "RGB"), (0, 0))
-        tint = pygame.image.frombuffer(np.ascontiguousarray(color.astype(np.uint8)).tobytes(), (color.shape[1], color.shape[0]), "RGB")
+        pixels = self.atlas[char.T].transpose(0, 2, 1, 3).reshape(self.grid_size)
+        pygame.surfarray.blit_array(self.mask, pixels)
+        tint = pygame.surfarray.make_surface(color.astype(np.uint8).transpose(1, 0, 2))
         tint = pygame.transform.scale(tint, self.grid_size).convert(self.mask)
         self.mask.blit(tint, (0, 0), special_flags=pygame.BLEND_RGB_MULT)
         self.canvas.fill(BACKGROUND)
@@ -985,7 +994,7 @@ def start_export(mode: str) -> Exporter | None:
 def open_window(width: int, height: int) -> pygame.Surface:
     desk_w, desk_h = pygame.display.get_desktop_sizes()[0]
     fit = min(1.0, desk_w * 0.95 / width, desk_h * 0.88 / height)
-    return pygame.display.set_mode((round(width * fit), round(height * fit)))
+    return pygame.display.set_mode((round(width * fit), round(height * fit)), pygame.RESIZABLE)
 
 
 def fit_size(window: pygame.Surface, width: int, height: int) -> tuple[int, int]:
@@ -1003,7 +1012,7 @@ def present(window: pygame.Surface, canvas: pygame.Surface, size: tuple[int, int
     pygame.display.flip()
 
 
-def run_interactive(width: int, height: int) -> None:
+async def run_interactive(width: int, height: int) -> None:
     window = open_window(width, height)
     title = Path(__file__).name
     pygame.display.set_caption(title)
@@ -1099,6 +1108,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-
-
-
