@@ -11,8 +11,8 @@ import numpy as np
 import pygame
 
 
-WIDTH, HEIGHT = 1080, 1920
-VIDEO_SCALE = 4 / 3
+WIDTH, HEIGHT = 480, 854
+VIDEO_SCALE = 1.0
 FPS = 30
 VIDEO_FOLDER = "video"
 LOOP_SECONDS = 11.0
@@ -22,7 +22,7 @@ SEED = 4
 
 INTRO_SECONDS = 4.0
 INTRO_FLIGHT = 0.22
-INTRO_DOTS = 40000
+INTRO_DOTS = 5000
 INTRO_DOT_SIZE = 2.6
 INTRO_TURNS = 1.3
 INTRO_GLOW = 0.14
@@ -52,13 +52,13 @@ CAMERA_DISTANCE = 17.0
 VIEW_WIDTH = 6.7
 CENTER_HEIGHT = 1.05
 
-CHAR_SIZE = 10
+CHAR_SIZE = 8
 LINE_HEIGHT = 0.95
 BOLD = True
 CELL_FILL = 0.56
 BRIGHTNESS = 1.22
 OUTLINE = 0.55
-PREVIEW_DETAIL = 0.45
+PREVIEW_DETAIL = 0.35
 
 LILY_WHITE, LILY_PINK, LILY_DEEP = (255, 242, 248), (250, 98, 168), (214, 14, 100)
 LILY_SPOT, LILY_THROAT = (122, 0, 44), (190, 216, 84)
@@ -94,7 +94,7 @@ TOKENS = (
 )
 
 TAU = math.tau
-WORKERS = min(5, os.cpu_count() or 1)
+WORKERS = 1
 POINTS_PER_WORKER = 30000
 PAPER_GRAIN = 1.5
 GOLDEN = math.pi * (3.0 - math.sqrt(5.0))
@@ -1010,6 +1010,7 @@ def run_interactive(width: int, height: int) -> None:
     window = open_window(width, height)
     title = Path(__file__).name
     pygame.display.set_caption(title)
+    await asyncio.sleep(0)
     painter = Painter(*fit_size(window, width, height))
     export_painter: Painter | None = None
     clock = pygame.time.Clock()
@@ -1101,3 +1102,4 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
