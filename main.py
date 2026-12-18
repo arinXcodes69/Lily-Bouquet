@@ -985,7 +985,7 @@ def start_export(mode: str) -> Exporter | None:
 def open_window(width: int, height: int) -> pygame.Surface:
     desk_w, desk_h = pygame.display.get_desktop_sizes()[0]
     fit = min(1.0, desk_w * 0.95 / width, desk_h * 0.88 / height)
-    return pygame.display.set_mode((round(width * fit), round(height * fit)), pygame.RESIZABLE)
+    return pygame.display.set_mode((round(width * fit), round(height * fit)))
 
 
 def fit_size(window: pygame.Surface, width: int, height: int) -> tuple[int, int]:
@@ -1099,5 +1099,6 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
 
 
